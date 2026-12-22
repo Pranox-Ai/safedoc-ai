@@ -1,0 +1,6 @@
+chromadb
+faker
+fastapi
+pymupdf
+python-multipart
+uvicorn

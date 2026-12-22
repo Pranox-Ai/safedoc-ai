@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SafeDoc AI · Offline Document Security</title>
+<style>
+  :root{
+    --bg:#0a0f1e; --panel:#111a30; --panel2:#0e1628; --line:#223055; --text:#e8edf8; --muted:#8c99b8;
+    --accent:#4f8cff; --crit:#ff4d6d; --high:#ff9f43; --med:#f4d35e; --ok:#2ecc8f; --radius:14px;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box} html,body{margin:0}
+  body{background:radial-gradient(1200px 600px at 80% -10%,#16264d 0%,var(--bg) 55%);color:var(--text);
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;min-height:100vh}
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 28px;border-bottom:1px solid var(--line);
+         background:rgba(10,15,30,.7);backdrop-filter:blur(8px);position:sticky;top:0;z-index:20}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#4f8cff,#7c5cff);display:grid;place-items:center;font-weight:800}
+  .brand h1{font-size:18px;margin:0;letter-spacing:.2px} .brand small{color:var(--muted);display:block;font-size:12px}
+  .badge-offline{display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;border:1px solid #1f5f4a;background:#0c2a22;color:#6ef2bd;font-size:13px;font-weight:600}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(46,204,143,.7);animation:pulse 2s infinite}
+  @keyframes pulse{70%{box-shadow:0 0 0 8px rgba(46,204,143,0)}100%{box-shadow:0 0 0 0 rgba(46,204,143,0)}}
+  nav.tabs{display:flex;gap:6px;padding:14px 28px 0}
+  nav.tabs button{background:none;border:0;color:var(--muted);padding:9px 16px;border-radius:10px 10px 0 0;font-size:14px;font-weight:600;cursor:pointer}
+  nav.tabs button.active{color:var(--text);background:var(--panel);border:1px solid var(--line);border-bottom-color:var(--panel)}
+  main{padding:0 28px 40px;max-width:1500px;margin:0 auto}
+  .view{display:none;background:var(--panel);border:1px solid var(--line);border-radius:0 var(--radius) var(--radius) var(--radius);padding:22px}
+  .view.active{display:block}
+  .steps{display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap}
+  .step{display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);font-size:13px;font-weight:600}
+  .step b{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:#1a2748;font-size:11px}
+  .step.active{color:var(--text);border-color:var(--accent)} .step.active b{background:var(--accent)}
+  .step.done{color:#9bf0cd;border-color:#1f5f4a} .step.done b{background:var(--ok);color:#06251b}
+  .drop{border:2px dashed #2c3e70;border-radius:18px;padding:70px 20px;text-align:center;background:var(--panel2);cursor:pointer;transition:.2s}
+  .drop:hover,.drop.over{border-color:var(--accent);background:#0f1a36}
+  .drop .big{font-size:20px;font-weight:700;margin:10px 0 6px} .drop p{color:var(--muted);margin:0}
+  .icon{font-size:42px}
+  .hidden{display:none!important}
+  .banner{display:flex;align-items:center;gap:16px;padding:16px 20px;border-radius:var(--radius);margin-bottom:16px;border:1px solid}
+  .banner.BLOCK{background:#2a0f1a;border-color:#7a2238} .banner.REVIEW{background:#2a2110;border-color:#7a5d22} .banner.SAFE{background:#0c2a22;border-color:#1f5f4a}
+  .banner .verdict{font-size:20px;font-weight:800;letter-spacing:.5px}
+  .banner.BLOCK .verdict{color:var(--crit)} .banner.REVIEW .verdict{color:var(--med)} .banner.SAFE .verdict{color:var(--ok)}
+  .banner span.sub{color:var(--muted);font-size:14px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .card .n{font-size:28px;font-weight:800} .card .l{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.8px}
+  .c-crit .n{color:var(--crit)} .c-high .n{color:var(--high)} .c-med .n{color:var(--med)} .c-ok .n{color:var(--ok)}
+  .layout{display:grid;grid-template-columns:minmax(340px,430px) 1fr;gap:18px;align-items:start}
+  @media(max-width:1000px){.layout{grid-template-columns:1fr}}
+  .box{background:var(--panel2);border:1px solid var(--line);border-radius:12px}
+  .box h3{margin:0;padding:14px 16px;font-size:14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line)}
+  .chip{border:1px solid var(--line);background:none;color:var(--muted);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600;cursor:pointer}
+  .chip.active{background:var(--accent);border-color:var(--accent);color:#fff}
+  .list{max-height:520px;overflow:auto}
+  .item{display:grid;grid-template-columns:auto 1fr;gap:12px;padding:12px 16px;border-bottom:1px solid #18244a;cursor:pointer}
+  .item:hover{background:#12203f} .item.focus{background:#162a55;outline:1px solid var(--accent);outline-offset:-1px}
+  .item input{margin-top:3px;accent-color:var(--accent);width:16px;height:16px}
+  .row1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .pill{font-size:11px;font-weight:800;padding:2px 8px;border-radius:6px;letter-spacing:.4px}
+  .pill.CRITICAL{background:#3a1220;color:var(--crit)} .pill.HIGH{background:#3a2412;color:var(--high)} .pill.MEDIUM{background:#38311a;color:var(--med)}
+  .cat{font-weight:700;font-size:14px} .pg{margin-left:auto;color:var(--muted);font-size:12px}
+  .mono{font-family:var(--mono);font-size:13px;color:#b8c6ef;margin:5px 0}
+  .pol{font-size:12px;color:var(--muted);line-height:1.45} .pol b{color:#aab8dd}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--line)}
+  button.btn{border:1px solid var(--line);background:#16254a;color:var(--text);padding:9px 14px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer}
+  button.btn:hover{border-color:var(--accent)} button.btn.primary{background:var(--accent);border-color:var(--accent)}
+  button.btn.danger{background:#7a1f35;border-color:#a32a48} button.btn:disabled{opacity:.45;cursor:not-allowed}
+  .viewer-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line)}
+  .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{background:none;border:0;color:var(--muted);padding:7px 12px;font-weight:700;font-size:12px;cursor:pointer}
+  .seg button.active{background:var(--accent);color:#fff} .seg button:disabled{opacity:.4;cursor:not-allowed}
+  .spacer{flex:1}
+  .stage{padding:18px;display:grid;place-items:center;background:#0a1124;max-height:760px;overflow:auto;border-radius:0 0 12px 12px}
+  .pagewrap{position:relative;display:inline-block;box-shadow:0 10px 40px rgba(0,0,0,.5);background:#fff}
+  .pagewrap img{display:block;max-width:100%;height:auto}
+  .hl{position:absolute;border:2px solid;border-radius:3px;cursor:pointer}
+  .hl.CRITICAL{border-color:var(--crit);background:rgba(255,77,109,.22)} .hl.HIGH{border-color:var(--high);background:rgba(255,159,67,.22)}
+  .hl.MEDIUM{border-color:var(--med);background:rgba(244,211,94,.22)}
+  .hl.focus{animation:blink 1s infinite;z-index:3} @keyframes blink{50%{box-shadow:0 0 0 5px rgba(79,140,255,.55)}}
+  .hl.left{border-style:dashed;background:none}
+  .verify{margin-top:18px;border-radius:var(--radius);border:1px solid #1f5f4a;background:linear-gradient(180deg,#0c2a22,#0b1d22);padding:18px 20px}
+  .verify.partial{border-color:#7a5d22;background:linear-gradient(180deg,#2a2110,#1b1a14)} .verify.fail{border-color:#7a2238;background:#2a0f1a}
+  .verify h2{margin:0 0 4px;font-size:18px} .verify .sub{color:var(--muted);font-size:13px;margin-bottom:14px}
+  .grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+  table{width:100%;border-collapse:collapse;font-size:14px} th,td{padding:11px 12px;text-align:left;border-bottom:1px solid #1b2a52}
+  th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.7px}
+  .bar{height:8px;background:#16254a;border-radius:6px;overflow:hidden;min-width:90px} .bar i{display:block;height:100%;background:linear-gradient(90deg,#4f8cff,#7c5cff)}
+  .bar.bad i{background:linear-gradient(90deg,#ff9f43,#ff4d6d)}
+  .muted{color:var(--muted)} .note{font-size:12px;color:var(--muted);margin-top:14px;line-height:1.6}
+  .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#7a1f35;color:#fff;padding:12px 20px;border-radius:12px;z-index:50;font-weight:600}
+  .spin{width:34px;height:34px;border:4px solid #1e2d58;border-top-color:var(--accent);border-radius:50%;animation:sp 1s linear infinite;margin:0 auto 12px} @keyframes sp{to{transform:rotate(360deg)}}
+  .stat{display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--muted);font-size:12px;font-weight:600}
+  .dot.off{background:#6b7694;animation:none;box-shadow:none}
+  button.mini{margin-top:6px;border:1px solid var(--line);background:none;color:var(--accent);padding:4px 10px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer}
+  button.mini:hover{border-color:var(--accent)}
+  .exp{margin-top:8px;padding:9px 11px;border-radius:10px;background:#0b1530;border:1px solid #1d2d5a;font-size:12.5px;line-height:1.5;color:#c7d3f3}
+  .tag{font-size:10px;font-weight:800;padding:2px 7px;border-radius:6px;background:#1a2748;color:#9db4ff;margin-left:6px}
+  .assist{margin-top:18px;border-radius:var(--radius);border:1px solid #2c3e70;background:linear-gradient(180deg,#101c3a,#0d1630);padding:18px 20px}
+  .assist.locked{opacity:.65} .assist h2{margin:0 0 4px;font-size:18px} .assist .sub{color:var(--muted);font-size:13px;margin-bottom:12px}
+  .arow{display:flex;gap:8px;flex-wrap:wrap} .arow input{flex:1;min-width:220px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:10px 12px;font-size:14px}
+  .ans{margin-top:14px} .answer{background:#0b1530;border:1px solid #1d2d5a;border-radius:12px;padding:14px 16px;line-height:1.6;font-size:14px}
+  footer{max-width:1500px;margin:0 auto;padding:0 28px 30px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="logo">S</div>
+    <div><h1>SafeDoc AI</h1><small>Policy-aware document security · detect, redact, verify</small></div></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><div class="stat" id="aiStatus"><span class="dot off"></span>Checking local AI…</div>
+  <div class="badge-offline" title="This page loads no external scripts, fonts or images. The server listens on 127.0.0.1 only."><span class="dot"></span>Offline mode · nothing leaves this device</div></div>
+</header>
+
+<nav class="tabs" style="max-width:1500px;margin:0 auto">
+  <button class="active" data-tab="scan">Scan &amp; Redact</button>
+  <button data-tab="acc">Accuracy</button>
+</nav>
+
+<main>
+<section id="scan" class="view active">
+  <div class="steps" id="steps"></div>
+
+  <div id="upload">
+    <div class="drop" id="drop">
+      <div class="icon">📄</div>
+      <div class="big">Drop a PDF here or click to choose</div>
+      <p>Scanned entirely on this computer. Aadhaar, PAN, cards, cloud keys, passwords, emails and phones are detected.</p>
+      <input type="file" id="file" accept="application/pdf" class="hidden">
+    </div>
+  </div>
+
+  <div id="loading" class="hidden" style="text-align:center;padding:60px"><div class="spin"></div><div>Scanning document locally…</div></div>
+
+  <div id="result" class="hidden">
+    <div id="banner" class="banner"></div>
+    <div class="cards" id="cards"></div>
+
+    <div class="layout">
+      <div class="box">
+        <h3><span>Findings</span><span class="muted" id="selcount"></span></h3>
+        <div class="chips" id="chips"></div>
+        <div class="list" id="list"></div>
+        <div class="toolbar">
+          <button class="btn" id="selHigh">Critical + High</button>
+          <button class="btn" id="selAll">All</button>
+          <button class="btn" id="selNone">None</button>
+          <span class="spacer"></span>
+          <button class="btn danger" id="redactBtn">Redact selected</button>
+        </div>
+      </div>
+
+      <div class="box">
+        <div class="viewer-head">
+          <button class="btn" id="prev">‹</button><b id="pageLabel"></b><button class="btn" id="next">›</button>
+          <span class="spacer"></span>
+          <div class="seg"><button id="vOrig" class="active">Original</button><button id="vRed" disabled>Redacted</button></div>
+        </div>
+        <div class="stage"><div class="pagewrap" id="pagewrap"></div></div>
+      </div>
+    </div>
+
+    <div id="verify"></div>
+    <div id="assistant"></div>
+    <div style="margin-top:16px"><button class="btn" id="clear">Scan another document</button></div>
+  </div>
+</section>
+
+<section id="acc" class="view">
+  <div id="accBody" class="muted">Loading…</div>
+</section>
+</main>
+<footer>Detection: pattern rules + validators (Verhoeff checksum for Aadhaar, Luhn for cards, PAN type check). Redaction removes the underlying text from the PDF, and the output is rescanned to verify. All processing happens locally.</footer>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LABEL = {AWS_ACCESS_KEY:'AWS access key',AWS_SECRET_KEY:'AWS secret key',PASSWORD:'Password',AADHAAR:'Aadhaar number',PAN:'PAN number',CREDIT_CARD:'Card number',EMAIL:'Email address',PHONE_IN:'Phone number'};
+const STEPS = ['Upload','Scan','Review','Redact','Verify'];
+let S = {};
+
+function reset(){ S = {exp:{},doc:null,page:1,sel:new Set(),filter:'ALL',view:'original',focus:null,res:null,stamp:Date.now()}; }
+reset();
+
+function setStep(n){ // n = current step index (0-based); earlier ones are done
+  $('#steps').innerHTML = STEPS.map((s,i)=>`<div class="step ${i<n?'done':i===n?'active':''}"><b>${i<n?'✓':i+1}</b>${s}</div>`).join('');
+}
+function toast(msg){ const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),3500); }
+
+// ---------- tabs ----------
+document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav.tabs button').forEach(x=>x.classList.toggle('active',x===b));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===b.dataset.tab));
+  if(b.dataset.tab==='acc') loadAccuracy();
+});
+
+// ---------- upload ----------
+const drop=$('#drop'), fileIn=$('#file');
+drop.onclick=()=>fileIn.click();
+fileIn.onchange=()=>fileIn.files[0]&&upload(fileIn.files[0]);
+['dragover','dragenter'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',ev=>{const f=ev.dataTransfer.files[0]; if(f) upload(f);});
+
+async function upload(file){
+  $('#upload').classList.add('hidden'); $('#loading').classList.remove('hidden'); setStep(1);
+  const fd=new FormData(); fd.append('file',file);
+  try{
+    const r=await fetch('/api/scan',{method:'POST',body:fd});
+    const j=await r.json(); if(!r.ok) throw new Error(j.detail||'Scan failed');
+    reset(); S.doc=j;
+    j.findings.forEach(f=>{ if(f.risk!=='MEDIUM') S.sel.add(f.id); });   // auto-select high-confidence items
+    $('#loading').classList.add('hidden'); $('#result').classList.remove('hidden');
+    setStep(2); renderAll();
+  }catch(e){ toast(e.message); $('#loading').classList.add('hidden'); $('#upload').classList.remove('hidden'); setStep(0); }
+}
+
+// ---------- render ----------
+function renderAll(){ renderSummary(); renderChips(); renderList(); renderViewer(); renderAssistant(); }
+
+function renderSummary(){
+  const d=S.doc, br=d.by_risk, total=d.findings.length;
+  const msg={BLOCK:['BLOCKED','Critical secrets found. Do not send this document to any AI service until they are removed.'],
+             REVIEW:['REVIEW NEEDED','Sensitive personal data found. Redact before AI processing.'],
+             SAFE:['SAFE TO PROCESS','No sensitive data detected by the rule engine.']}[d.verdict];
+  $('#banner').className='banner '+d.verdict;
+  $('#banner').innerHTML=`<div><div class="verdict">${msg[0]}</div><span class="sub">${esc(msg[1])}</span></div>
+    <span class="spacer"></span><span class="sub">${esc(d.filename)} · ${d.pages.length} page${d.pages.length>1?'s':''} · scanned in ${d.scan_ms} ms</span>`;
+  $('#cards').innerHTML=`<div class="card"><div class="n">${total}</div><div class="l">Total findings</div></div>
+    <div class="card c-crit"><div class="n">${br.CRITICAL}</div><div class="l">Critical</div></div>
+    <div class="card c-high"><div class="n">${br.HIGH}</div><div class="l">High</div></div>
+    <div class="card c-med"><div class="n">${br.MEDIUM}</div><div class="l">Medium</div></div>`;
+}
+
+function renderChips(){
+  const br=S.doc.by_risk, total=S.doc.findings.length;
+  const chips=[['ALL','All ('+total+')'],['CRITICAL','Critical ('+br.CRITICAL+')'],['HIGH','High ('+br.HIGH+')'],['MEDIUM','Medium ('+br.MEDIUM+')']];
+  $('#chips').innerHTML=chips.map(([k,l])=>`<button class="chip ${S.filter===k?'active':''}" data-k="${k}">${l}</button>`).join('');
+  $('#chips').querySelectorAll('.chip').forEach(c=>c.onclick=()=>{S.filter=c.dataset.k;renderChips();renderList();});
+}
+
+function renderList(){
+  const items=S.doc.findings.filter(f=>S.filter==='ALL'||f.risk===S.filter);
+  $('#list').innerHTML=items.length?items.map(f=>{
+    const p=f.policy;
+    return `<div class="item ${S.focus===f.id?'focus':''}" data-id="${f.id}">
+      <input type="checkbox" ${S.sel.has(f.id)?'checked':''} data-id="${f.id}">
+      <div><div class="row1"><span class="pill ${f.risk}">${f.risk}</span><span class="cat">${esc(LABEL[f.category]||f.category)}</span><span class="pg">Page ${f.page}</span></div>
+      <div class="mono">${esc(f.masked)}</div>
+      ${p?`<div class="pol"><b>${esc(p.id)} · ${esc(p.title)}:</b> ${esc(p.text)} <b>Action: ${esc(p.action)}</b></div>`:''}
+      <button class="mini" data-explain="${f.id}">Explain with local AI</button><div id="exp-${f.id}"></div></div></div>`;
+  }).join(''):`<div style="padding:24px" class="muted">Nothing to show.</div>`;
+  $('#list').querySelectorAll('.item').forEach(el=>{
+    el.onclick=e=>{ if(e.target.tagName==='INPUT'||e.target.tagName==='BUTTON') return; focusFinding(+el.dataset.id); };
+    el.querySelector('button.mini').onclick=ev=>{ ev.stopPropagation(); explain(+el.dataset.id); };
+    el.querySelector('input').onchange=e=>{ const id=+e.target.dataset.id; e.target.checked?S.sel.add(id):S.sel.delete(id); updateSel(); };
+  });
+  Object.keys(S.exp).forEach(id=>{ const b=document.getElementById('exp-'+id); if(b) b.innerHTML=expHtml(S.exp[id]); });
+  updateSel();
+}
+function updateSel(){ $('#selcount').textContent=S.sel.size+' selected'; $('#redactBtn').disabled=S.sel.size===0; }
+
+function focusFinding(id){
+  const f=S.doc.findings[id]; S.focus=id; S.page=f.page; S.view='original'; renderList(); renderViewer();
+}
+
+function renderViewer(){
+  const d=S.doc, pg=d.pages[S.page-1], total=d.pages.length;
+  $('#pageLabel').textContent=`Page ${S.page} / ${total}`;
+  $('#prev').disabled=S.page<=1; $('#next').disabled=S.page>=total;
+  $('#vOrig').classList.toggle('active',S.view==='original'); $('#vRed').classList.toggle('active',S.view==='redacted');
+  $('#vRed').disabled=!S.res;
+  const boxes=(S.view==='original'?d.findings:(S.res?S.res.remaining:[])).filter(f=>f.page===S.page&&f.rect);
+  const hl=boxes.map(f=>{
+    const [x0,y0,x1,y1]=f.rect, pad=1.5;
+    const st=`left:${(x0-pad)/pg.w*100}%;top:${(y0-pad)/pg.h*100}%;width:${(x1-x0+2*pad)/pg.w*100}%;height:${(y1-y0+2*pad)/pg.h*100}%`;
+    const left=S.view==='redacted'?' left':'';
+    return `<div class="hl ${f.risk}${left}${S.view==='original'&&S.focus===f.id?' focus':''}" style="${st}" data-id="${f.id}" title="${esc(LABEL[f.category]||f.category)}"></div>`;
+  }).join('');
+  $('#pagewrap').innerHTML=`<img alt="Page ${S.page}" src="/api/doc/${d.doc_id}/page/${S.page}.png?v=${S.view}&t=${S.stamp}">${hl}`;
+  $('#pagewrap').querySelectorAll('.hl').forEach(h=>h.onclick=()=>{ if(S.view==='original') focusFinding(+h.dataset.id); });
+}
+$('#prev').onclick=()=>{S.page--;renderViewer();}; $('#next').onclick=()=>{S.page++;renderViewer();};
+$('#vOrig').onclick=()=>{S.view='original';renderViewer();}; $('#vRed').onclick=()=>{ if(S.res){S.view='redacted';renderViewer();} };
+
+// ---------- selection buttons ----------
+$('#selAll').onclick=()=>{S.doc.findings.forEach(f=>S.sel.add(f.id));renderList();};
+$('#selNone').onclick=()=>{S.sel.clear();renderList();};
+$('#selHigh').onclick=()=>{S.sel.clear();S.doc.findings.forEach(f=>{if(f.risk!=='MEDIUM')S.sel.add(f.id)});renderList();};
+
+// ---------- redact + verify ----------
+$('#redactBtn').onclick=async()=>{
+  const btn=$('#redactBtn'); btn.disabled=true; btn.textContent='Redacting…'; setStep(3);
+  try{
+    const r=await fetch('/api/redact',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({doc_id:S.doc.doc_id,finding_ids:[...S.sel]})});
+    const j=await r.json(); if(!r.ok) throw new Error(j.detail||'Redaction failed');
+    S.res=j; S.stamp=Date.now(); S.view='redacted'; setStep(5);
+    renderViewer(); renderVerify(); renderAssistant(); $('#verify').scrollIntoView({behavior:'smooth'});
+  }catch(e){ toast(e.message); setStep(2); }
+  btn.textContent='Redact selected'; updateSel();
+};
+
+function renderVerify(){
+  const r=S.res, ok=r.verified, clean=r.fully_clean;
+  const cls=clean?'':(ok?'partial':'fail');
+  const title=clean?'✓ Verified: document is clean':(ok?'✓ Redaction verified · some findings kept':'✗ Verification failed');
+  const sub=clean?'The redacted file was rescanned and no sensitive items were found. It is safe to use with the local AI assistant.'
+    : ok?`All selected items were removed from the file. ${r.remaining_count} finding(s) you chose to keep are still present (dashed boxes in the Redacted view).`
+    :'Some redacted values can still be extracted from the output. Do not use this file.';
+  $('#verify').innerHTML=`<div class="verify ${cls}"><h2>${title}</h2><div class="sub">${esc(sub)}</div>
+    <div class="grid4">
+      <div class="card"><div class="n">${r.redacted}</div><div class="l">Items redacted</div></div>
+      <div class="card ${r.leaked?'c-crit':'c-ok'}"><div class="n">${r.leaked}</div><div class="l">Values still extractable</div></div>
+      <div class="card ${r.remaining_count?'c-med':'c-ok'}"><div class="n">${r.remaining_count}</div><div class="l">Findings left after rescan</div></div>
+      <div class="card"><div class="n">${S.doc.findings.length}</div><div class="l">Found before</div></div></div>
+    <a href="/api/doc/${S.doc.doc_id}/download"><button class="btn primary">⬇ Download redacted PDF</button></a></div>`;
+}
+
+$('#clear').onclick=async()=>{
+  if(S.doc) fetch('/api/doc/'+S.doc.doc_id,{method:'DELETE'});
+  reset(); fileIn.value=''; $('#verify').innerHTML=''; $('#assistant').innerHTML=''; $('#result').classList.add('hidden'); $('#upload').classList.remove('hidden'); setStep(0);
+};
+
+// ---------- RAG explanation ----------
+function expHtml(j){ const p=j.policy;
+  return `<div class="exp"><div><b>${esc(p.id)} · ${esc(p.title)}</b><span class="tag">${j.llm?'local LLM':'policy text only'}</span><span class="tag">match ${esc(p.score)}</span></div><div style="margin-top:5px">${esc(j.explanation)}</div></div>`; }
+async function explain(id){
+  const box=document.getElementById('exp-'+id); if(!box) return;
+  if(S.exp[id]){ box.innerHTML=expHtml(S.exp[id]); return; }
+  box.innerHTML='<div class="exp muted">Retrieving the policy and asking the local model…</div>';
+  try{
+    const r=await fetch('/api/explain',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({doc_id:S.doc.doc_id,finding_id:id})});
+    const j=await r.json(); if(!r.ok) throw new Error(j.detail||'Failed');
+    S.exp[id]=j; box.innerHTML=expHtml(j);
+  }catch(e){ box.innerHTML='<div class="exp">'+esc(e.message)+'</div>'; }
+}
+
+// ---------- private assistant ----------
+function renderAssistant(){
+  const box=$('#assistant'); if(!S.doc){ box.innerHTML=''; return; }
+  const ok=!!(S.res&&S.res.fully_clean);
+  box.innerHTML=`<div class="assist ${ok?'':'locked'}"><h2>🔒 Private AI assistant</h2>
+    <div class="sub">${ok?'Verified clean. Answers come from a model running on this computer.':'Locked until the redacted document passes verification with zero findings left.'}</div>
+    <div class="arow"><input id="q" placeholder="Ask a question about this document…" ${ok?'':'disabled'}>
+    <button class="btn primary" id="ask" ${ok?'':'disabled'}>Ask</button><button class="btn" id="sum" ${ok?'':'disabled'}>Summarize</button></div><div id="ans" class="ans"></div></div>`;
+  if(ok){ $('#ask').onclick=()=>assist('ask'); $('#sum').onclick=()=>assist('summarize'); $('#q').onkeydown=e=>{ if(e.key==='Enter') assist('ask'); }; }
+}
+async function assist(mode){
+  const q=$('#q').value.trim(); if(mode==='ask'&&!q) return;
+  const a=$('#ans'); a.innerHTML='<div class="spin"></div><div class="muted" style="text-align:center;font-size:13px">Thinking locally. The first answer can take 10 to 20 seconds while the model loads.</div>';
+  try{
+    const r=await fetch('/api/assistant',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({doc_id:S.doc.doc_id,mode,question:q})});
+    const j=await r.json(); if(!r.ok) throw new Error(j.detail||'Failed');
+    a.innerHTML=`<div class="answer">${esc(j.answer).replace(/\n/g,'<br>')}</div><div class="muted" style="font-size:12px;margin-top:8px">Model: ${esc(j.model)} · pages used: ${j.pages.join(', ')}${j.truncated?' · summary covers only the first part of the document':''}</div>`;
+  }catch(e){ a.innerHTML='<div class="muted">'+esc(e.message)+'</div>'; }
+}
+
+// ---------- local AI status ----------
+async function loadStatus(){
+  try{
+    const h=await (await fetch('/api/health')).json(), ok=h.llm.chat_ready;
+    $('#aiStatus').innerHTML=`<span class="dot ${ok?'':'off'}"></span>${ok?'Local LLM ready · '+esc(h.llm.model):(h.llm.running?'Model not downloaded':'Local LLM not running')} · RAG: ${esc(h.rag.backend)} / ${esc(h.rag.embedder)}`;
+  }catch(e){}
+}
+loadStatus(); setInterval(loadStatus,8000);
+
+// ---------- accuracy tab ----------
+async function loadAccuracy(){
+  const box=$('#accBody');
+  const m=await (await fetch('/api/metrics')).json();
+  if(!m.available){
+    box.innerHTML=`<h3 style="margin-top:0">Accuracy results</h3><p class="muted">No evaluation results yet. After you run the evaluation script (Day 7), save the output to <code>data/metrics.json</code> and this page will show precision, recall, F1 and document leakage for each experiment.</p>`;
+    return;
+  }
+  const pct=v=>(v*100).toFixed(1)+'%';
+  const bar=(v,bad)=>`<div class="bar ${bad?'bad':''}"><i style="width:${Math.max(0,Math.min(1,v))*100}%"></i></div>`;
+  const rows=m.experiments.map(e=>`<tr><td><b>${esc(e.name)}</b></td>
+    <td>${pct(e.precision)}${bar(e.precision)}</td><td>${pct(e.recall)}${bar(e.recall)}</td><td>${pct(e.f1)}${bar(e.f1)}</td>
+    <td>${pct(e.leakage_rate)}${bar(e.leakage_rate,true)}</td></tr>`).join('');
+  const ds=m.dataset?`<p class="muted">Test set: ${esc(m.dataset.documents)} synthetic documents, ${esc(m.dataset.items)} labelled sensitive items.</p>`:'';
+  box.innerHTML=`<h3 style="margin-top:0">Detection accuracy by experiment</h3>${ds}
+    <table><tr><th>Experiment</th><th>Precision</th><th>Recall</th><th>F1</th><th>Documents with a missed item</th></tr>${rows}</table>
+    <p class="note">Recall matters most: a missed secret is worse than an extra review. Document leakage rate is the share of documents where at least one sensitive item was missed.</p>`;
+}
+
+setStep(0);
+</script>
+</body>
+</html>
