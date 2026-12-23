@@ -3,6 +3,7 @@ Checks that every project file exists, packages import, and Ollama is reachable.
 Paste the output here if anything is marked MISSING or FAILED."""
 import importlib
 import json
+import shutil
 import sys
 import urllib.request
 from pathlib import Path
@@ -10,9 +11,10 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent
 FILES = ["run.py", "requirements.txt", "app/__init__.py", "app/main.py", "app/scanner.py", "app/detectors.py",
          "app/validators.py", "app/redactor.py", "app/policies.py", "app/rag.py", "app/llm.py", "app/assistant.py",
-         "frontend/index.html", "data/policies/company_policy.md", "data/sample.pdf"]
+         "app/docs.py", "frontend/index.html", "data/policies/company_policy.md", "data/sample.pdf"]
 PACKAGES = [("pymupdf", "pymupdf"), ("fastapi", "fastapi"), ("uvicorn", "uvicorn"), ("chromadb", "chromadb"),
-            ("python-multipart", "python_multipart")]
+            ("python-multipart", "python_multipart"),
+            ("python-docx", "docx"), ("openpyxl", "openpyxl"), ("python-pptx", "pptx")]
 
 print(f"\nProject folder : {BASE}")
 print(f"Python         : {sys.version.split()[0]}  ({sys.executable})")
@@ -40,6 +42,9 @@ for label, mod in PACKAGES:
         except Exception:
             print(f"  FAILED  {label}: {type(e).__name__}: {e}")
             problems.append(f"package problem: {label}")
+
+print("\nOCR (needed only for scanned PDFs)")
+print("  OK      tesseract found" if shutil.which("tesseract") else "  NOTE    tesseract not installed (brew install tesseract): scanned PDFs will not be readable")
 
 print("\nOllama (local model server)")
 try:

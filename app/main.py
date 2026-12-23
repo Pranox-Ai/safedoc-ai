@@ -16,10 +16,8 @@ from fastapi import Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
 
-from . import assistant, llm, rag
+from . import assistant, docs, llm, rag
 from .policies import POLICIES
-from .redactor import redact_pdf, verify_redaction
-from .scanner import scan_pdf
 
 BASE = Path(__file__).resolve().parent.parent
 FRONTEND = BASE / "frontend" / "index.html"
@@ -37,6 +35,7 @@ threading.Thread(target=rag.get_index, daemon=True).start()     # build the poli
 def finding_json(f, i):
     return {"id": i, "category": f.category, "risk": f.risk, "page": f.page,
             "masked": f.masked, "rect": list(f.rect) if f.rect else None,
+            "rects": [list(r) for r in f.rects], "ocr": f.ocr, "loc": f.loc, "seg": f.seg,
             "policy": POLICIES.get(f.category)}
 
 
@@ -70,36 +69,51 @@ def health():
 
 @app.post("/api/scan")
 async def scan(file: UploadFile = File(...)):
+    name = file.filename or "document"
+    kind = docs.kind_of(name)
+    if not kind:
+        raise HTTPException(400, f"This file type is not supported. Supported: {docs.SUPPORTED}.")
     data = await file.read()
     if len(data) > MAX_BYTES:
         raise HTTPException(413, "File too large (max 50 MB).")
-    if not data.startswith(b"%PDF"):
-        raise HTTPException(400, "Only PDF files are supported.")
+    if (kind == "pdf" and not data.startswith(b"%PDF")) or (kind in ("docx", "xlsx", "pptx") and not data.startswith(b"PK")):
+        raise HTTPException(400, f"This file does not look like a real {kind.upper()} file.")
 
     doc_id = uuid.uuid4().hex[:12]
     folder = WORK / doc_id
     folder.mkdir()
-    src = folder / "original.pdf"
+    ext = docs.ext_of(name) if docs.ext_of(name).startswith(".") else ".txt"
+    src = folder / ("original" + ext)
     src.write_bytes(data)
 
     t0 = time.perf_counter()
     try:
-        findings = scan_pdf(str(src))
-        pdf = pymupdf.open(str(src))
-        pages = [{"n": i + 1, "w": p.rect.width, "h": p.rect.height} for i, p in enumerate(pdf)]
-        pdf.close()
+        px = 1650
+        if kind == "image":
+            work = folder / "original.pdf"
+            px = docs.image_to_pdf(str(src), str(work))
+        else:
+            work = src
+        findings = docs.scan(str(work), kind)
+        pages = []
+        if kind in docs.PAGED:
+            pdf = pymupdf.open(str(work))
+            pages = [{"n": i + 1, "w": p.rect.width, "h": p.rect.height} for i, p in enumerate(pdf)]
+            pdf.close()
     except Exception:
+        traceback.print_exc()
         shutil.rmtree(folder, ignore_errors=True)
-        raise HTTPException(400, "Could not read this PDF (corrupt or password-protected).")
+        raise HTTPException(400, "Could not read this file (corrupt, password-protected or unsupported).")
     ms = round((time.perf_counter() - t0) * 1000)
 
-    DOCS[doc_id] = {"dir": folder, "name": file.filename or "document.pdf",
+    redacted = folder / ("redacted.pdf" if kind in docs.PAGED else "redacted" + ext)
+    DOCS[doc_id] = {"dir": folder, "name": name, "kind": kind, "work": work, "redacted": redacted, "px": px,
                     "findings": findings, "remaining": [], "clean": False, "exp": {}}
     by_risk = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0}
     for f in findings:
         by_risk[f.risk] += 1
     verdict = "BLOCK" if by_risk["CRITICAL"] else ("REVIEW" if findings else "SAFE")
-    return {"doc_id": doc_id, "filename": DOCS[doc_id]["name"], "pages": pages,
+    return {"doc_id": doc_id, "filename": name, "kind": kind, "pages": pages,
             "scan_ms": ms, "verdict": verdict, "by_risk": by_risk,
             "findings": [finding_json(f, i) for i, f in enumerate(findings)]}
 
@@ -118,9 +132,9 @@ def redact(req: RedactRequest):
     if not selected:
         raise HTTPException(400, "Select at least one finding to redact.")
 
-    dst = d["dir"] / "redacted.pdf"
-    redact_pdf(str(d["dir"] / "original.pdf"), str(dst), selected)
-    leaked, remaining = verify_redaction(str(dst), selected, findings)
+    dst = d["redacted"]
+    docs.redact(str(d["work"]), str(dst), d["kind"], selected)
+    leaked, remaining = docs.verify(str(dst), d["kind"], selected, findings)
     d["remaining"] = remaining
     d["clean"] = leaked == 0 and not remaining      # unlocks the private assistant
     return {"redacted": len(selected), "leaked": leaked,
@@ -132,7 +146,9 @@ def redact(req: RedactRequest):
 @app.get("/api/doc/{doc_id}/page/{n}.png")
 def page_image(doc_id: str, n: int, v: str = "original"):
     d = get_doc(doc_id)
-    path = d["dir"] / ("redacted.pdf" if v == "redacted" else "original.pdf")
+    if d["kind"] not in docs.PAGED:
+        raise HTTPException(404, "This file type has no page images.")
+    path = d["redacted"] if v == "redacted" else d["work"]
     if not path.exists():
         raise HTTPException(404, "Not available.")
     pdf = pymupdf.open(str(path))
@@ -143,14 +159,38 @@ def page_image(doc_id: str, n: int, v: str = "original"):
     return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
+@app.get("/api/doc/{doc_id}/preview")
+def preview(doc_id: str, v: str = "original"):
+    """Text view for Word, Excel, PowerPoint and text files."""
+    d = get_doc(doc_id)
+    path = d["redacted"] if v == "redacted" else d["work"]
+    if d["kind"] in docs.PAGED or not path.exists():
+        raise HTTPException(404, "Not available.")
+    return {"segments": docs.preview(str(path), d["kind"])}
+
+
+MIME = {"pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"}
+
+
 @app.get("/api/doc/{doc_id}/download")
 def download(doc_id: str):
     d = get_doc(doc_id)
-    path = d["dir"] / "redacted.pdf"
+    path = d["redacted"]
     if not path.exists():
         raise HTTPException(404, "Redact the document first.")
-    stem = Path(d["name"]).stem
-    return FileResponse(path, media_type="application/pdf", filename=f"{stem}_redacted.pdf")
+    stem, ext = Path(d["name"]).stem or "document", path.suffix
+    if d["kind"] == "image":
+        try:
+            if pymupdf.open(str(path)).page_count == 1:          # single picture: give a picture back
+                png = d["dir"] / "redacted.png"
+                docs.pdf_to_png(str(path), str(png), d["px"])
+                return FileResponse(png, media_type="image/png", filename=f"{stem}_redacted.png")
+        except Exception:
+            traceback.print_exc()
+    return FileResponse(path, media_type=MIME.get(ext, "application/octet-stream" if ext not in (".pdf",) else MIME["pdf"]),
+                        filename=f"{stem}_redacted{ext}")
 
 
 @app.delete("/api/doc/{doc_id}")
@@ -207,7 +247,7 @@ def assist(req: AssistRequest):
     if req.mode == "ask" and not req.question.strip():
         raise HTTPException(400, "Type a question.")
     try:
-        return assistant.answer(str(d["dir"] / "redacted.pdf"), req.mode, req.question.strip()[:500])
+        return assistant.answer(str(d["redacted"]), req.mode, req.question.strip()[:500], d["kind"])
     except PermissionError as e:
         raise HTTPException(409, str(e))
     except ValueError as e:

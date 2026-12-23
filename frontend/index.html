@@ -75,6 +75,13 @@
   .stage{padding:18px;display:grid;place-items:center;background:#0a1124;max-height:760px;overflow:auto;border-radius:0 0 12px 12px}
   .pagewrap{position:relative;display:inline-block;box-shadow:0 10px 40px rgba(0,0,0,.5);background:#fff}
   .pagewrap img{display:block;max-width:100%;height:auto}
+  .pagewrap.textmode{display:block;width:100%;background:none;box-shadow:none}
+  .textview{width:100%;text-align:left;background:#0b1530;color:#dbe4ff;border:1px solid #1d2d5a;border-radius:10px;font-size:13px;line-height:1.55}
+  .tseg{padding:7px 12px;border-bottom:1px solid #16254a;word-break:break-word;white-space:pre-wrap}
+  .tseg.focus{background:#162a55;outline:1px solid var(--accent);outline-offset:-1px}
+  .tloc{display:block;color:#7f8db0;font-size:11px;font-weight:700;margin-bottom:2px}
+  .tm{border-radius:3px;padding:0 2px}
+  .tm.CRITICAL{background:rgba(255,77,109,.35)} .tm.HIGH{background:rgba(255,159,67,.35)} .tm.MEDIUM{background:rgba(244,211,94,.35)}
   .hl{position:absolute;border:2px solid;border-radius:3px;cursor:pointer}
   .hl.CRITICAL{border-color:var(--crit);background:rgba(255,77,109,.22)} .hl.HIGH{border-color:var(--high);background:rgba(255,159,67,.22)}
   .hl.MEDIUM{border-color:var(--med);background:rgba(244,211,94,.22)}
@@ -124,9 +131,9 @@
   <div id="upload">
     <div class="drop" id="drop">
       <div class="icon">📄</div>
-      <div class="big">Drop a PDF here or click to choose</div>
-      <p>Scanned entirely on this computer. Aadhaar, PAN, cards, cloud keys, passwords, emails and phones are detected.</p>
-      <input type="file" id="file" accept="application/pdf" class="hidden">
+      <div class="big">Drop a document here or click to choose</div>
+      <p>PDF, Word, Excel, PowerPoint, images (read with OCR) and text files such as CSV, JSON, logs and .env.<br>Scanned entirely on this computer. Aadhaar, PAN, cards, cloud keys, passwords, emails and phones are detected.</p>
+      <input type="file" id="file" accept=".pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.gif,.webp,.txt,.csv,.tsv,.md,.json,.log,.html,.htm,.xml,.yaml,.yml,.ini,.cfg,.conf,.env,.properties,.sql,.toml" class="hidden">
     </div>
   </div>
 
@@ -225,7 +232,7 @@ function renderSummary(){
              SAFE:['SAFE TO PROCESS','No sensitive data detected by the rule engine.']}[d.verdict];
   $('#banner').className='banner '+d.verdict;
   $('#banner').innerHTML=`<div><div class="verdict">${msg[0]}</div><span class="sub">${esc(msg[1])}</span></div>
-    <span class="spacer"></span><span class="sub">${esc(d.filename)} · ${d.pages.length} page${d.pages.length>1?'s':''} · scanned in ${d.scan_ms} ms</span>`;
+    <span class="spacer"></span><span class="sub">${esc(d.filename)} · ${d.pages.length?d.pages.length+' page'+(d.pages.length>1?'s':''):d.kind.toUpperCase()+' file'} · scanned in ${d.scan_ms} ms</span>`;
   $('#cards').innerHTML=`<div class="card"><div class="n">${total}</div><div class="l">Total findings</div></div>
     <div class="card c-crit"><div class="n">${br.CRITICAL}</div><div class="l">Critical</div></div>
     <div class="card c-high"><div class="n">${br.HIGH}</div><div class="l">High</div></div>
@@ -245,7 +252,7 @@ function renderList(){
     const p=f.policy;
     return `<div class="item ${S.focus===f.id?'focus':''}" data-id="${f.id}">
       <input type="checkbox" ${S.sel.has(f.id)?'checked':''} data-id="${f.id}">
-      <div><div class="row1"><span class="pill ${f.risk}">${f.risk}</span><span class="cat">${esc(LABEL[f.category]||f.category)}</span><span class="pg">Page ${f.page}</span></div>
+      <div><div class="row1"><span class="pill ${f.risk}">${f.risk}</span><span class="cat">${esc(LABEL[f.category]||f.category)}</span>${f.ocr?'<span class="tag">OCR</span>':''}<span class="pg">${esc(f.loc||("Page "+f.page))}</span></div>
       <div class="mono">${esc(f.masked)}</div>
       ${p?`<div class="pol"><b>${esc(p.id)} · ${esc(p.title)}:</b> ${esc(p.text)} <b>Action: ${esc(p.action)}</b></div>`:''}
       <button class="mini" data-explain="${f.id}">Explain with local AI</button><div id="exp-${f.id}"></div></div></div>`;
@@ -265,20 +272,42 @@ function focusFinding(id){
 }
 
 function renderViewer(){
-  const d=S.doc, pg=d.pages[S.page-1], total=d.pages.length;
+  const d=S.doc;
+  if(!d.pages.length){ renderTextViewer(); return; }
+  $('#pagewrap').classList.remove('textmode'); $('#prev').style.display=''; $('#next').style.display='';
+  const pg=d.pages[S.page-1], total=d.pages.length;
   $('#pageLabel').textContent=`Page ${S.page} / ${total}`;
   $('#prev').disabled=S.page<=1; $('#next').disabled=S.page>=total;
   $('#vOrig').classList.toggle('active',S.view==='original'); $('#vRed').classList.toggle('active',S.view==='redacted');
   $('#vRed').disabled=!S.res;
-  const boxes=(S.view==='original'?d.findings:(S.res?S.res.remaining:[])).filter(f=>f.page===S.page&&f.rect);
-  const hl=boxes.map(f=>{
-    const [x0,y0,x1,y1]=f.rect, pad=1.5;
+  const boxes=(S.view==='original'?d.findings:(S.res?S.res.remaining:[])).filter(f=>f.page===S.page);
+  const hl=boxes.flatMap(f=>(f.rects&&f.rects.length?f.rects:(f.rect?[f.rect]:[])).map(r=>{
+    const [x0,y0,x1,y1]=r, pad=1.5;
     const st=`left:${(x0-pad)/pg.w*100}%;top:${(y0-pad)/pg.h*100}%;width:${(x1-x0+2*pad)/pg.w*100}%;height:${(y1-y0+2*pad)/pg.h*100}%`;
     const left=S.view==='redacted'?' left':'';
     return `<div class="hl ${f.risk}${left}${S.view==='original'&&S.focus===f.id?' focus':''}" style="${st}" data-id="${f.id}" title="${esc(LABEL[f.category]||f.category)}"></div>`;
-  }).join('');
+  })).join('');
   $('#pagewrap').innerHTML=`<img alt="Page ${S.page}" src="/api/doc/${d.doc_id}/page/${S.page}.png?v=${S.view}&t=${S.stamp}">${hl}`;
   $('#pagewrap').querySelectorAll('.hl').forEach(h=>h.onclick=()=>{ if(S.view==='original') focusFinding(+h.dataset.id); });
+}
+async function renderTextViewer(){
+  const wrap=$('#pagewrap'); wrap.classList.add('textmode');
+  $('#prev').style.display='none'; $('#next').style.display='none';
+  $('#pageLabel').textContent=S.view==='redacted'?'Redacted file (text view)':'File content (text view)';
+  $('#vOrig').classList.toggle('active',S.view==='original'); $('#vRed').classList.toggle('active',S.view==='redacted'); $('#vRed').disabled=!S.res;
+  wrap.innerHTML='<div class="textview"><div class="tseg muted">Loading…</div></div>';
+  try{
+    const r=await fetch(`/api/doc/${S.doc.doc_id}/preview?v=${S.view}&t=${S.stamp}`); const j=await r.json();
+    if(!r.ok) throw new Error(j.detail||'Preview failed');
+    const focusSeg=(S.focus!=null&&S.doc.findings[S.focus])?S.doc.findings[S.focus].seg:-1;
+    wrap.innerHTML='<div class="textview">'+j.segments.map(seg=>{
+      let out='', pos=0;
+      seg.hits.slice().sort((a,b)=>a.s-b.s).forEach(h=>{ out+=esc(seg.text.slice(pos,h.s))+`<span class="tm ${h.risk}" title="${esc(LABEL[h.cat]||h.cat)}">${esc(seg.text.slice(h.s,h.e))}</span>`; pos=h.e; });
+      out+=esc(seg.text.slice(pos));
+      return `<div class="tseg ${seg.i===focusSeg?'focus':''}" data-seg="${seg.i}"><span class="tloc">${esc(seg.loc)}</span>${out}</div>`;
+    }).join('')+'</div>';
+    const el=wrap.querySelector('.tseg.focus'); if(el) el.scrollIntoView({block:'center'});
+  }catch(e){ wrap.innerHTML='<div class="textview"><div class="tseg">'+esc(e.message)+'</div></div>'; }
 }
 $('#prev').onclick=()=>{S.page--;renderViewer();}; $('#next').onclick=()=>{S.page++;renderViewer();};
 $('#vOrig').onclick=()=>{S.view='original';renderViewer();}; $('#vRed').onclick=()=>{ if(S.res){S.view='redacted';renderViewer();} };
@@ -314,7 +343,7 @@ function renderVerify(){
       <div class="card ${r.leaked?'c-crit':'c-ok'}"><div class="n">${r.leaked}</div><div class="l">Values still extractable</div></div>
       <div class="card ${r.remaining_count?'c-med':'c-ok'}"><div class="n">${r.remaining_count}</div><div class="l">Findings left after rescan</div></div>
       <div class="card"><div class="n">${S.doc.findings.length}</div><div class="l">Found before</div></div></div>
-    <a href="/api/doc/${S.doc.doc_id}/download"><button class="btn primary">⬇ Download redacted PDF</button></a></div>`;
+    <a href="/api/doc/${S.doc.doc_id}/download"><button class="btn primary">⬇ Download redacted file</button></a></div>`;
 }
 
 $('#clear').onclick=async()=>{
@@ -370,18 +399,28 @@ async function loadAccuracy(){
   const box=$('#accBody');
   const m=await (await fetch('/api/metrics')).json();
   if(!m.available){
-    box.innerHTML=`<h3 style="margin-top:0">Accuracy results</h3><p class="muted">No evaluation results yet. After you run the evaluation script (Day 7), save the output to <code>data/metrics.json</code> and this page will show precision, recall, F1 and document leakage for each experiment.</p>`;
+    box.innerHTML=`<h3 style="margin-top:0">Accuracy results</h3><p class="muted">No evaluation results yet. Run <code>python -m eval.make_dataset</code> and then <code>python -m eval.evaluate</code>. The numbers appear here.</p>`;
     return;
   }
   const pct=v=>(v*100).toFixed(1)+'%';
   const bar=(v,bad)=>`<div class="bar ${bad?'bad':''}"><i style="width:${Math.max(0,Math.min(1,v))*100}%"></i></div>`;
   const rows=m.experiments.map(e=>`<tr><td><b>${esc(e.name)}</b></td>
     <td>${pct(e.precision)}${bar(e.precision)}</td><td>${pct(e.recall)}${bar(e.recall)}</td><td>${pct(e.f1)}${bar(e.f1)}</td>
-    <td>${pct(e.leakage_rate)}${bar(e.leakage_rate,true)}</td></tr>`).join('');
-  const ds=m.dataset?`<p class="muted">Test set: ${esc(m.dataset.documents)} synthetic documents, ${esc(m.dataset.items)} labelled sensitive items.</p>`:'';
+    <td>${pct(e.recall_digital)}</td><td>${pct(e.recall_scanned)}</td><td>${pct(e.leakage_rate)}${bar(e.leakage_rate,true)}</td></tr>`).join('');
+  const d=m.dataset||{};
+  const ds=`<p class="muted">Test set: ${esc(d.documents)} synthetic documents (${esc(d.scanned)} scanned), ${esc(d.items)} labelled sensitive items. Generated ${esc(m.generated||'')}.</p>`;
+  const best=m.experiments.find(e=>e.name.startsWith('E4'))||m.experiments[m.experiments.length-1];
+  const cats=Object.entries(best.per_category||{}).map(([k,v])=>`<tr><td>${esc(LABEL[k]||k)}</td><td>${pct(v)}${bar(v)}</td></tr>`).join('');
+  const pr=m.post_redaction?`<div class="cards" style="margin-top:18px"><div class="card ${m.post_redaction.docs_with_leak?'c-crit':'c-ok'}"><div class="n">${m.post_redaction.docs_with_leak} / ${m.post_redaction.docs}</div><div class="l">Documents still leaking after redaction</div></div>
+    <div class="card"><div class="n">${pct(1-m.post_redaction.leakage_rate)}</div><div class="l">Clean after redact and re-read (end to end)</div></div></div>`:'';
+  const rg=(m.rag&&m.rag.embedders&&m.rag.embedders.length)?`<h3>Policy retrieval (RAG), ${esc(m.rag.queries)} test questions</h3><table><tr><th>Embedding method</th><th>Right policy ranked 1st</th><th>Right policy in top 2</th></tr>`+
+    m.rag.embedders.map(e=>`<tr><td>${esc(e.name)}</td><td>${pct(e.hit1)}${bar(e.hit1)}</td><td>${pct(e.hit2)}${bar(e.hit2)}</td></tr>`).join('')+`</table>`:'';
   box.innerHTML=`<h3 style="margin-top:0">Detection accuracy by experiment</h3>${ds}
-    <table><tr><th>Experiment</th><th>Precision</th><th>Recall</th><th>F1</th><th>Documents with a missed item</th></tr>${rows}</table>
-    <p class="note">Recall matters most: a missed secret is worse than an extra review. Document leakage rate is the share of documents where at least one sensitive item was missed.</p>`;
+    <div style="overflow:auto"><table><tr><th>Experiment</th><th>Precision</th><th>Recall</th><th>F1</th><th>Recall digital</th><th>Recall scanned</th><th>Docs with a missed item</th></tr>${rows}</table></div>
+    ${pr}
+    <h3>Recall per data type (${esc(best.name)})</h3><table><tr><th>Type</th><th>Found</th></tr>${cats}</table>
+    ${rg}
+    <p class="note">Recall matters most: a missed secret is worse than an extra review. "Docs with a missed item" is the share of documents where at least one sensitive item was missed. Results are measured on synthetic documents with known ground truth, so real-world numbers will be lower.</p>`;
 }
 
 setStep(0);

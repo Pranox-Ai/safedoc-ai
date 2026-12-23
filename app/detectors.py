@@ -21,13 +21,13 @@ RULES = [
     Rule("AWS_ACCESS_KEY", CRITICAL,
          re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), priority=100),
     Rule("AWS_SECRET_KEY", CRITICAL,
-         re.compile(r"(?i)aws_?secret_?(?:access_?)?key[ \t]*[:=][ \t]*['\"]?([A-Za-z0-9/+=]{40})\b"),
+         re.compile(r"(?i)aws_?secret_?(?:access_?)?key[ \t]*[:=][ \t]*['\"]?([A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])"),
          group=1, priority=100),
     Rule("PASSWORD", CRITICAL,
-         re.compile(r"(?i)\b(?:password|passwd|pwd)[ \t]*[:=][ \t]*['\"]?([^\s'\"]{4,})"),
+         re.compile(r"(?i)(?<![a-z])(?:password|passwd|pwd)['\"]?[ \t]*[:=][ \t]*['\"]?(?!\[REDACTED\])([^\s'\"]{4,})"),
          group=1, priority=90),
     Rule("AADHAAR", HIGH,
-         re.compile(r"(?<!\d)[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?!\d)"),
+         re.compile(r"(?<!\d)(?<!\d[ -])[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?![ -]?\d)"),
          validator=is_valid_aadhaar, priority=80),
     Rule("PAN", HIGH,
          re.compile(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b"),
@@ -38,17 +38,17 @@ RULES = [
     Rule("EMAIL", MEDIUM,
          re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), priority=50),
     Rule("PHONE_IN", MEDIUM,
-         re.compile(r"(?<!\d)(?:\+91[\s-]?)?[6-9]\d{9}(?!\d)"), priority=40),
+         re.compile(r"(?<!\d)(?:\+91[\s-]?)?[6-9]\d{4}[ -]?\d{5}(?!\d)"), priority=40),
 ]
 
 
-def find_matches(text: str):
+def find_matches(text: str, use_validators: bool = True):
     """Return [(category, risk, start, end, value, priority)] after validation and overlap removal."""
     found = []
     for rule in RULES:
         for m in rule.pattern.finditer(text):
             value = m.group(rule.group)
-            if rule.validator and not rule.validator(value):
+            if use_validators and rule.validator and not rule.validator(value):
                 continue
             start, end = m.span(rule.group)
             found.append((rule.category, rule.risk, start, end, value, rule.priority))

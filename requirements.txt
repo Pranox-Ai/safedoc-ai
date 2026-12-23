@@ -1,6 +1,9 @@
 chromadb
 faker
 fastapi
+openpyxl
 pymupdf
+python-docx
 python-multipart
+python-pptx
 uvicorn

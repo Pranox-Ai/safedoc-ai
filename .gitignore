@@ -1,6 +1,15 @@
+# Python
 venv/
-.env
+.venv/
 __pycache__/
 *.pyc
-.DS_Store
 .pytest_cache/
+# Secrets
+.env
+# macOS / editors
+.DS_Store
+# Local vector database (rebuilt automatically on every start)
+data/chroma/
+*.sqlite3
+# Generated test set (rebuild with: python -m eval.make_dataset)
+data/dataset/
