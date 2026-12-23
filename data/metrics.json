@@ -1,0 +1,87 @@
+{
+  "generated": "23 Dec 2026",
+  "dataset": {
+    "documents": 100,
+    "scanned": 20,
+    "items": 200
+  },
+  "experiments": [
+    {
+      "name": "E1: regex only",
+      "precision": 0.534965034965035,
+      "recall": 0.765,
+      "f1": 0.6296296296296297,
+      "recall_digital": 1.0,
+      "recall_scanned": 0.0,
+      "leakage_rate": 0.19,
+      "per_category": {
+        "AADHAAR": 0.8333333333333334,
+        "AWS_ACCESS_KEY": 0.76,
+        "AWS_SECRET_KEY": 0.8709677419354839,
+        "CREDIT_CARD": 0.6818181818181818,
+        "EMAIL": 0.6206896551724138,
+        "PAN": 0.7894736842105263,
+        "PASSWORD": 0.8048780487804879,
+        "PHONE_IN": 0.7619047619047619
+      }
+    },
+    {
+      "name": "E2: regex + validators",
+      "precision": 1.0,
+      "recall": 0.765,
+      "f1": 0.8668555240793201,
+      "recall_digital": 1.0,
+      "recall_scanned": 0.0,
+      "leakage_rate": 0.19,
+      "per_category": {
+        "AADHAAR": 0.8333333333333334,
+        "AWS_ACCESS_KEY": 0.76,
+        "AWS_SECRET_KEY": 0.8709677419354839,
+        "CREDIT_CARD": 0.6818181818181818,
+        "EMAIL": 0.6206896551724138,
+        "PAN": 0.7894736842105263,
+        "PASSWORD": 0.8048780487804879,
+        "PHONE_IN": 0.7619047619047619
+      }
+    },
+    {
+      "name": "E3: regex + validators + OCR",
+      "precision": 0.9849246231155779,
+      "recall": 0.98,
+      "f1": 0.9824561403508771,
+      "recall_digital": 1.0,
+      "recall_scanned": 0.9148936170212766,
+      "leakage_rate": 0.04,
+      "per_category": {
+        "AADHAAR": 1.0,
+        "AWS_ACCESS_KEY": 0.92,
+        "AWS_SECRET_KEY": 0.9354838709677419,
+        "CREDIT_CARD": 1.0,
+        "EMAIL": 1.0,
+        "PAN": 1.0,
+        "PASSWORD": 1.0,
+        "PHONE_IN": 1.0
+      }
+    }
+  ],
+  "post_redaction": {
+    "docs": 100,
+    "docs_with_leak": 0,
+    "leakage_rate": 0.0
+  },
+  "rag": {
+    "queries": 13,
+    "embedders": [
+      {
+        "name": "Keyword hashing",
+        "hit1": 0.8461538461538461,
+        "hit2": 0.9230769230769231
+      },
+      {
+        "name": "nomic-embed-text",
+        "hit1": 1.0,
+        "hit2": 1.0
+      }
+    ]
+  }
+}

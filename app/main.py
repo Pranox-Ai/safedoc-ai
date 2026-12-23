@@ -16,7 +16,7 @@ from fastapi import Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
 
-from . import assistant, docs, llm, rag
+from . import assistant, docs, llm, preview as office, rag
 from .policies import POLICIES
 
 BASE = Path(__file__).resolve().parent.parent
@@ -95,7 +95,12 @@ async def scan(file: UploadFile = File(...)):
         else:
             work = src
         findings = docs.scan(str(work), kind)
-        pages = []
+        pages, view = [], None
+        if kind in office.OFFICE:
+            view = office.to_pdf(str(work))
+            if view:
+                office.place(view, kind, findings)
+                pages = office.page_sizes(view)
         if kind in docs.PAGED:
             pdf = pymupdf.open(str(work))
             pages = [{"n": i + 1, "w": p.rect.width, "h": p.rect.height} for i, p in enumerate(pdf)]
@@ -107,7 +112,7 @@ async def scan(file: UploadFile = File(...)):
     ms = round((time.perf_counter() - t0) * 1000)
 
     redacted = folder / ("redacted.pdf" if kind in docs.PAGED else "redacted" + ext)
-    DOCS[doc_id] = {"dir": folder, "name": name, "kind": kind, "work": work, "redacted": redacted, "px": px,
+    DOCS[doc_id] = {"dir": folder, "name": name, "kind": kind, "work": work, "redacted": redacted, "px": px, "view": view,
                     "findings": findings, "remaining": [], "clean": False, "exp": {}}
     by_risk = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0}
     for f in findings:
@@ -136,6 +141,10 @@ def redact(req: RedactRequest):
     docs.redact(str(d["work"]), str(dst), d["kind"], selected)
     leaked, remaining = docs.verify(str(dst), d["kind"], selected, findings)
     d["remaining"] = remaining
+    if d["view"]:
+        d["view_redacted"] = office.to_pdf(str(dst))
+        if d["view_redacted"]:
+            office.place(d["view_redacted"], d["kind"], remaining)
     d["clean"] = leaked == 0 and not remaining      # unlocks the private assistant
     return {"redacted": len(selected), "leaked": leaked,
             "remaining_count": len(remaining),
@@ -146,10 +155,11 @@ def redact(req: RedactRequest):
 @app.get("/api/doc/{doc_id}/page/{n}.png")
 def page_image(doc_id: str, n: int, v: str = "original"):
     d = get_doc(doc_id)
-    if d["kind"] not in docs.PAGED:
-        raise HTTPException(404, "This file type has no page images.")
-    path = d["redacted"] if v == "redacted" else d["work"]
-    if not path.exists():
+    if d["kind"] in docs.PAGED:
+        path = d["redacted"] if v == "redacted" else d["work"]
+    else:
+        path = d.get("view_redacted") if v == "redacted" else d["view"]
+    if not path or not path.exists():
         raise HTTPException(404, "Not available.")
     pdf = pymupdf.open(str(path))
     if not 1 <= n <= len(pdf):

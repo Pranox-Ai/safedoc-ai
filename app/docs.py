@@ -264,8 +264,14 @@ def preview(path, kind, limit=400):
         hits = [{"s": s, "e": e, "risk": r, "cat": c} for c, r, s, e, _v, _p in find_matches(text) if e <= 600]
         segs.append({"i": i, "loc": loc, "text": text[:600], "hits": hits})
     if len(segs) > limit:
-        flagged = [s for s in segs if s["hits"]]
-        rest = [s for s in segs if not s["hits"]][:max(0, limit - len(flagged))]
-        keep = {s["i"] for s in flagged + rest}
-        segs = [s for s in segs if s["i"] in keep]
+        # Always show the header, every flagged or redacted line and its neighbours; then fill up from the top.
+        keep = {0}
+        for k, s in enumerate(segs):
+            if s["hits"] or TOKEN in s["text"]:
+                keep.update(range(max(0, k - 2), min(len(segs), k + 3)))
+        for k in range(len(segs)):
+            if len(keep) >= limit:
+                break
+            keep.add(k)
+        segs = [segs[k] for k in sorted(keep)]
     return segs

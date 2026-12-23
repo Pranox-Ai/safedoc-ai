@@ -300,6 +300,7 @@ async function renderTextViewer(){
     const r=await fetch(`/api/doc/${S.doc.doc_id}/preview?v=${S.view}&t=${S.stamp}`); const j=await r.json();
     if(!r.ok) throw new Error(j.detail||'Preview failed');
     const focusSeg=(S.focus!=null&&S.doc.findings[S.focus])?S.doc.findings[S.focus].seg:-1;
+    if(/\.(csv|tsv)$/i.test(S.doc.filename)){ renderTable(wrap,j.segments,focusSeg); return; }
     wrap.innerHTML='<div class="textview">'+j.segments.map(seg=>{
       let out='', pos=0;
       seg.hits.slice().sort((a,b)=>a.s-b.s).forEach(h=>{ out+=esc(seg.text.slice(pos,h.s))+`<span class="tm ${h.risk}" title="${esc(LABEL[h.cat]||h.cat)}">${esc(seg.text.slice(h.s,h.e))}</span>`; pos=h.e; });
@@ -308,6 +309,30 @@ async function renderTextViewer(){
     }).join('')+'</div>';
     const el=wrap.querySelector('.tseg.focus'); if(el) el.scrollIntoView({block:'center'});
   }catch(e){ wrap.innerHTML='<div class="textview"><div class="tseg">'+esc(e.message)+'</div></div>'; }
+}
+// CSV / TSV shown as a table. Each cell remembers where it starts, so highlights stay in the right place.
+function splitRow(t,d){
+  const cells=[]; let start=0, quoted=false;
+  for(let i=0;i<=t.length;i++){
+    if(t[i]==='"') quoted=!quoted;
+    if(i===t.length||(t[i]===d&&!quoted)){ cells.push([start,t.slice(start,i)]); start=i+1; }
+  }
+  return cells;
+}
+function renderTable(wrap,segs,focusSeg){
+  const d=/\.tsv$/i.test(S.doc.filename)?'\t':',';
+  const rows=segs.map(seg=>{
+    const tds=splitRow(seg.text.replace(/\r$/,''),d).map(([at,c])=>{
+      let out='', pos=0;
+      seg.hits.forEach(h=>{ const s=Math.max(h.s-at,pos), e=Math.min(h.e-at,c.length);
+        if(e>s){ out+=esc(c.slice(pos,s))+`<span class="tm ${h.risk}">${esc(c.slice(s,e))}</span>`; pos=e; } });
+      return '<td>'+out+esc(c.slice(pos))+'</td>';
+    }).join('');
+    const mark=seg.i===focusSeg||seg.text.includes('[REDACTED]');
+    return `<tr class="${seg.i===focusSeg?'focus':''}" style="${mark?'background:#162a55':''}"><td class="muted">${seg.i+1}</td>${tds}</tr>`;
+  }).join('');
+  wrap.innerHTML='<div class="textview" style="overflow:auto;max-height:700px"><table style="font-size:12px;white-space:nowrap">'+rows+'</table></div>';
+  const el=wrap.querySelector('tr.focus'); if(el) el.scrollIntoView({block:'center'});
 }
 $('#prev').onclick=()=>{S.page--;renderViewer();}; $('#next').onclick=()=>{S.page++;renderViewer();};
 $('#vOrig').onclick=()=>{S.view='original';renderViewer();}; $('#vRed').onclick=()=>{ if(S.res){S.view='redacted';renderViewer();} };

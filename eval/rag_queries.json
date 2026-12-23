@@ -1,0 +1,15 @@
+[
+ {"q": "A cloud access key was found in a report", "id": "SEC-01"},
+ {"q": "Someone pasted a secret API token into an email", "id": "SEC-01"},
+ {"q": "A login passphrase is written in a spreadsheet", "id": "SEC-02"},
+ {"q": "My notes contain the PIN for the server account", "id": "SEC-02"},
+ {"q": "An employee file shows an Aadhaar number", "id": "PRV-01"},
+ {"q": "The tax identity number of a staff member is listed", "id": "PRV-01"},
+ {"q": "The invoice includes a debit card number", "id": "FIN-01"},
+ {"q": "How many digits of a payment card may be kept", "id": "FIN-01"},
+ {"q": "A customer's mobile number appears in the file", "id": "PRV-02"},
+ {"q": "There is a personal mail address in the minutes", "id": "PRV-02"},
+ {"q": "Can I upload this confidential file to an online chatbot", "id": "AI-01"},
+ {"q": "Is drawing a black box over text enough", "id": "AI-02"},
+ {"q": "Credentials were already sent to an outside vendor, what now", "id": "GEN-01"}
+]
