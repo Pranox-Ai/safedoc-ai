@@ -16,7 +16,7 @@ from fastapi import Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
 
-from . import assistant, docs, llm, preview as office, rag
+from . import assistant, context, docs, llm, preview as office, rag
 from .policies import POLICIES
 
 BASE = Path(__file__).resolve().parent.parent
@@ -241,6 +241,20 @@ def explain(req: ExplainRequest):
             return {"policy": {"id": p["id"], "title": p["title"], "score": 0},
                     "explanation": f'{p["text"]} Action: {p["action"]}', "llm": False}
     return d["exp"][req.finding_id]
+
+
+class ContextRequest(BaseModel):
+    doc_id: str
+
+
+@app.post("/api/context")
+def context_check(req: ContextRequest):
+    d = get_doc(req.doc_id)
+    try:
+        return context.review(docs.pages_text(str(d["work"]), d["kind"]))
+    except Exception:
+        traceback.print_exc()
+        raise HTTPException(503, "The local model is not available. Start Ollama first.")
 
 
 class AssistRequest(BaseModel):

@@ -167,6 +167,9 @@
       </div>
     </div>
 
+    <div class="assist"><h2>Context check (local AI)</h2>
+      <div class="sub">Looks for confidential text with no fixed pattern, such as salaries or hiring decisions. Suggestions only: please review them yourself.</div>
+      <button class="btn" id="ctxBtn">Run context check</button><div id="ctxOut" class="ans"></div></div>
     <div id="verify"></div>
     <div id="assistant"></div>
     <div style="margin-top:16px"><button class="btn" id="clear">Scan another document</button></div>
@@ -223,7 +226,7 @@ async function upload(file){
 }
 
 // ---------- render ----------
-function renderAll(){ renderSummary(); renderChips(); renderList(); renderViewer(); renderAssistant(); }
+function renderAll(){ $('#ctxOut').innerHTML=''; renderSummary(); renderChips(); renderList(); renderViewer(); renderAssistant(); }
 
 function renderSummary(){
   const d=S.doc, br=d.by_risk, total=d.findings.length;
@@ -389,6 +392,19 @@ async function explain(id){
     S.exp[id]=j; box.innerHTML=expHtml(j);
   }catch(e){ box.innerHTML='<div class="exp">'+esc(e.message)+'</div>'; }
 }
+
+// ---------- context check ----------
+$('#ctxBtn').onclick=async()=>{
+  const out=$('#ctxOut'), btn=$('#ctxBtn'), id=S.doc.doc_id; btn.disabled=true;
+  out.innerHTML='<div class="muted">Reading the document locally. This can take a minute.</div>';
+  try{
+    const r=await fetch('/api/context',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({doc_id:id})});
+    const j=await r.json(); if(!r.ok) throw new Error(j.detail||'Failed');
+    if(S.doc&&S.doc.doc_id===id) out.innerHTML=(j.flags.length?j.flags.map(f=>`<div class="exp"><b>Please review · ${esc(f.where)}</b><br>${esc(f.reason)}</div>`).join(''):'<div class="muted">The model flagged nothing. This does not prove the document is safe.</div>')
+      +`<div class="muted" style="font-size:12px;margin-top:8px">Checked ${j.checked} of ${j.total} parts.</div>`;
+  }catch(e){ out.innerHTML='<div class="muted">'+esc(e.message)+'</div>'; }
+  btn.disabled=false;
+};
 
 // ---------- private assistant ----------
 function renderAssistant(){

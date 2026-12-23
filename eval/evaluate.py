@@ -1,6 +1,7 @@
 """Measures accuracy and writes data/metrics.json for the Accuracy tab.
 Run from the project folder:   python -m eval.evaluate"""
 import json
+import math
 import shutil
 import tempfile
 import time
@@ -79,10 +80,30 @@ def after_redaction(truth):
     return {"docs": len(truth), "docs_with_leak": leaking, "leakage_rate": ratio(leaking, len(truth))}
 
 
+def bm25_order(query, docs, k1=1.5, b=0.75):
+    """Standard BM25 ranking, using the same tokenizer as the keyword fallback."""
+    toks = [Counter(rag._tokens(d)) for d in docs]
+    avg = sum(sum(t.values()) for t in toks) / len(toks)
+    scores = [0.0] * len(docs)
+    for w in set(rag._tokens(query)):
+        n = sum(w in t for t in toks)
+        idf = math.log(1 + (len(docs) - n + 0.5) / (n + 0.5))
+        for i, t in enumerate(toks):
+            scores[i] += idf * t[w] * (k1 + 1) / (t[w] + k1 * (1 - b + b * sum(t.values()) / avg))
+    return sorted(range(len(docs)), key=lambda i: -scores[i])
+
+
 def rag_test():
     queries = json.loads(Path("eval/rag_queries.json").read_text())
     chunks = rag.load_chunks()
     results = []
+    h1 = h2 = 0
+    for q in queries:
+        top = [chunks[i]["id"] for i in bm25_order(q["q"], [c["text"] for c in chunks])[:2]]
+        h1 += top[0] == q["id"]
+        h2 += q["id"] in top
+    results.append({"name": "BM25", "hit1": h1 / len(queries), "hit2": h2 / len(queries)})
+    print(f"\nRAG BM25: right policy 1st {h1}/{len(queries)}, in top 2 {h2}/{len(queries)}")
     for backend, label in (("hash", "Keyword hashing"), ("ollama", "nomic-embed-text")):
         try:
             docs, _ = rag.embed([c["text"] for c in chunks], backend)
