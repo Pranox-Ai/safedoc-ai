@@ -1,66 +1,68 @@
 # SafeDoc AI
 
-Local document security tool: find sensitive data, redact it, verify it is gone, then ask a local AI about the clean file. Runs on your own computer.
+An offline tool that finds sensitive data in documents, redacts it, checks the result, and only then lets a local AI assistant read the file.
 
 ## Features
-- **Formats:** PDF (including scanned), images, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), and text files (TXT, CSV, JSON, LOG, MD, HTML, XML, YAML, .env)
-- **Detects:** Aadhaar (Verhoeff checksum), PAN, payment cards (Luhn), AWS keys, passwords, emails, Indian phone numbers
-- **Redaction + verification:** values are removed from the file, which is then rescanned
-- **Policy RAG:** ChromaDB finds the matching company policy and a local model explains it
-- **Private assistant:** summarise or ask questions, only after the file passes verification
-- **Confidential-text review:** the local model suggests passages a person should check (advisory only)
+- Detects AWS keys, passwords, Aadhaar, PAN, card numbers, emails and Indian phone numbers
+- Reads PDF, images, scanned pages (OCR), Word, Excel, PowerPoint and text files
+- Removes the content from the file, then rescans it
+- Explains findings using a company policy (RAG) and a local model
+- Private assistant for documents that passed verification
+- Optional context check that suggests confidential text for human review
 
-## Requirements
-- macOS with Python 3.12 or 3.13 recommended
-- [Ollama](https://ollama.com) for the local models
-- Tesseract for scanned files and images: `brew install tesseract`
-- Optional: LibreOffice, to preview Office files as pages
+## How it works
+Upload → Extract text (OCR if needed) → Detect → Review → Redact → Verify → Assistant
+
+## Tech stack
+| Part | Technology |
+|---|---|
+| Backend | Python, FastAPI, Uvicorn |
+| Frontend | HTML, CSS, JavaScript |
+| Documents | PyMuPDF, python-docx, openpyxl, python-pptx, LibreOffice |
+| OCR | Tesseract |
+| Local AI | Ollama, llama3.2:3b, nomic-embed-text |
+| Vector store | ChromaDB |
 
 ## Setup
+Install Python, Ollama, Tesseract and LibreOffice. Start `ollama serve`, then:
+
 ```bash
+git clone https://github.com/Pranox-Ai/safedoc-ai.git
+cd safedoc-ai
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 ollama pull llama3.2:3b
 ollama pull nomic-embed-text
-```
-
-## Run
-Terminal 1:
-```bash
-OLLAMA_NO_CLOUD=1 ollama serve
-```
-Terminal 2:
-```bash
-source venv/bin/activate
 python run.py
 ```
-Open http://127.0.0.1:8000. To use a smaller model: `export SAFEDOC_MODEL=llama3.2:1b`
 
-## Evaluate
+Open http://127.0.0.1:8000
+
+## Evaluation
 ```bash
-python -m eval.make_dataset --n 100 --seed 42
+python -m eval.make_dataset
 python -m eval.evaluate
+python -m eval.holdout
+python -m eval.context_eval
 ```
-Results (precision, recall, F1, leakage) appear in the **Accuracy** tab. They are measured on synthetic PDFs, so real-world results will be lower. The optional Presidio comparison needs `requirements-eval.txt` and `python -m spacy download en_core_web_sm`.
 
-## Privacy
-- The app and Ollama are reached only on `127.0.0.1`.
-- Raw values are never sent to the model in explanations. The assistant reads only verified, redacted files.
-- Network check: `python tools/netcheck.py 90`, or turn Wi-Fi off and use the app.
-- Do not deploy this publicly with real documents. It has no login, and the local model does not run on hosts such as Render.
+Test set: 100 synthetic PDFs (20 scanned), 200 labelled items.
 
-## Project structure
-```
-app/        API, detectors, scanner, redactor, format handlers, RAG, assistant
-frontend/   index.html
-data/       company policy and sample PDF
-eval/       test-set generator and evaluation
-tools/      network check
-```
+| Method | Precision | Recall | F1 |
+|---|---|---|---|
+| Regex only | 53.5% | 76.5% | 63.0% |
+| Regex + validators | 100% | 76.5% | 86.7% |
+| Regex + validators + OCR | 98.5% | 98.0% | 98.2% |
+
+The rules were improved after seeing this test set, so these figures are optimistic. On a small set with new wording, 10 of 12 sensitive lines were found, with no false alarms on 7 harmless lines.
 
 ## Limitations
-- Old Office formats (.doc, .xls, .ppt) and RTF are not supported.
-- Images embedded inside Office files are not scanned.
-- Values split across lines or cells in Office and text files can be missed.
-- OCR can miss long secrets or noisy scans. Review important files yourself.
+- Rules do not understand context and can raise false alarms
+- Unusual formats can be missed
+- Text inside pictures in Office files is not scanned
+- The test data is synthetic
+- No user login; intended for a single computer
+
+## Future work
+Named entity recognition, more ID types, OCR for embedded pictures, and a multi-user office server with authentication.
